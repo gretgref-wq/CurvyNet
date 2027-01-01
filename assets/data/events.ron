@@ -1,0 +1,250 @@
+#![enable(implicit_some)]
+// Zdarzenia fabularne i anomalie (etap 7).
+//
+// Dane czytane przy kompilacji (`include_str!`). Testy `narrative::events::tests` sprawdzają
+// spójność i to, że obowiązkowe zdarzenia zawsze się wydarzą (nie da się zablokować postępu).
+//
+// Zdarzenie:
+//   id         — identyfikator (flaga „zdarzenie_<id>” po uruchomieniu),
+//   level      — poziom niepokoju, od którego może się wydarzyć (1 subtelne, 2 dziwni mieszkańcy,
+//                3 sprzeczności rzeczywistości, 4 zmiany przestrzeni i zagrożenie),
+//   mandatory  — obowiązkowe (zawsze, gdy spełnione warunki) albo opcjonalne z szansą `chance`
+//                (losowane raz, powtarzalnie — to samo ziarno daje ten sam przebieg),
+//   not_before — najwcześniej po tylu sekundach zmiany,
+//   after      — dopiero po innym zdarzeniu (i `after_delay` sekund),
+//   when       — warunki (jak w rozmowach, plus Any, Not, AnomaliesSeen(n)),
+//   blocks     — zdarzenia, które po tym już się nie wydarzą (sprzeczne),
+//   intensity  — Silent (bez okresu ciszy), Subtle, Strong (po nim okres ciszy),
+//   unseen     — tylko gdy gracz tego nie widzi: Documents, GroundCorridor, Office,
+//   effects    — skutki.
+(
+    events: [
+        // ---------------------------------------------------------- poziom 1: subtelne
+        (
+            id: "migotanie",
+            level: 1,
+            chance: 0.9,
+            not_before: 90.0,
+            intensity: Subtle,
+            effects: [Flicker(2.5)],
+        ),
+        (
+            id: "dokumenty",
+            level: 1,
+            chance: 0.85,
+            not_before: 150.0,
+            intensity: Subtle,
+            unseen: Documents,
+            effects: [MoveDocuments, Flag("dokumenty_przesuniete")],
+        ),
+        (
+            id: "pukanie_w_sciane",
+            level: 1,
+            chance: 0.7,
+            not_before: 200.0,
+            intensity: Subtle,
+            effects: [Knocks(3)],
+        ),
+        (
+            id: "dzwonek_widmo",
+            level: 1,
+            chance: 0.6,
+            not_before: 280.0,
+            intensity: Strong,
+            effects: [PhantomRing(2.2)],
+        ),
+        // Przejście na poziom 2: po pierwszej rozmowie z lokatorką.
+        (
+            id: "napiecie_2",
+            level: 1,
+            mandatory: true,
+            when: [Any([Flag("zofia_pukanie_koniec"), Flag("zofia_pukanie_nieodebrana")])],
+            intensity: Silent,
+            effects: [Tension(2)],
+        ),
+        // ---------------------------------------------------------- poziom 2: dziwni mieszkańcy
+        (
+            id: "zofia_nie_dzwonila",
+            level: 2,
+            mandatory: true,
+            after: "napiecie_2",
+            after_delay: 70.0,
+            when: [Flag("zofia_pukanie_koniec")],
+            blocks: ["dzwonek_widmo"],
+            intensity: Strong,
+            effects: [
+                Ring("zofia_nie_dzwonila"),
+                RegisterNote("R02", "lok. 22, telefonicznie", "Prosi o wykreślenie jej nocnych zgłoszeń. Twierdzi, że ich nie składała."),
+            ],
+        ),
+        (
+            id: "interkom_sam",
+            level: 2,
+            chance: 0.7,
+            not_before: 240.0,
+            intensity: Strong,
+            effects: [IntercomStatic],
+        ),
+        (
+            id: "cisza",
+            level: 2,
+            chance: 0.6,
+            intensity: Subtle,
+            effects: [Silence(14.0)],
+        ),
+        (
+            id: "irena_wraca",
+            level: 2,
+            chance: 0.8,
+            when: [Not(DataFalse("R04"))],
+            intensity: Subtle,
+            effects: [RegisterStatus("R04", Registered), RegisterNote("R04", "lok. 31, domofon", "Już jestem w domu. Dziękuję.")],
+        ),
+        // Przejście na poziom 3: po rozmowie z windy albo po decyzji o lokalu 47.
+        (
+            id: "napiecie_3",
+            level: 2,
+            mandatory: true,
+            when: [Any([
+                Flag("cichon_winda_koniec"),
+                Flag("cichon_winda_nieodebrana"),
+                Flag("lokal47_wykreslony"),
+                Flag("lokal47_potwierdzony"),
+            ])],
+            intensity: Silent,
+            effects: [Tension(3)],
+        ),
+        // ---------------------------------------------------------- poziom 3: sprzeczności
+        // Zmarły lokator: zależnie od decyzji w rejestrze „ożywa” albo znika z księgi.
+        (
+            id: "jozef_zyje",
+            level: 3,
+            mandatory: true,
+            when: [Confirmed("R05")],
+            blocks: ["jozef_znika"],
+            intensity: Subtle,
+            effects: [RegisterStatus("R05", Registered), RegisterNotes("R05", "Zameldowany. Lokal 38 zamieszkały. Światło się pali.")],
+        ),
+        (
+            id: "jozef_znika",
+            level: 3,
+            mandatory: true,
+            when: [Not(Confirmed("R05"))],
+            blocks: ["jozef_zyje"],
+            intensity: Subtle,
+            effects: [RegisterStatus("R05", Unknown), RegisterNotes("R05", "Karta wyrwana z księgi. Brak danych.")],
+        ),
+        // Mieszkanie gracza: w rejestrze pojawia się nowy lokator lokalu 47 — administrator. Tylko gdy
+        // gracz przyjął istnienie lokalu 47 (potwierdził lokatorkę, obiecał pomoc albo jej uwierzył) —
+        // droga do zakończenia „administrator wpisany do mieszkańców”.
+        (
+            id: "mieszkanie_gracza",
+            level: 3,
+            mandatory: true,
+            after: "napiecie_3",
+            after_delay: 45.0,
+            when: [Any([Flag("lokal47_potwierdzony"), Flag("obiecal_pomoc_47"), Flag("uwierzyl_47")])],
+            blocks: ["koniec_zmiany"],
+            intensity: Subtle,
+            effects: [
+                AddResident(id: "R07", first_name: "Tomasz", last_name: "(nazwisko nieczytelne)", apartment: 47, notes: "Nowy lokator. Karta wypełniona pismem administratora."),
+                Flag("mieszkanie_gracza"),
+            ],
+        ),
+        // Drzwi lokalu 47 na końcu korytarza parteru — tam, gdzie była ściana. Tylko gdy gracz po
+        // otwarciu księgi nie zaprzeczył wpisowi administratora (nie oznaczył go jako nieznanego ani
+        // jego danych jako nieprawdziwych) — zdarzenia czekają, aż gracz zamknie księgę.
+        (
+            id: "drzwi_47_parter",
+            level: 3,
+            mandatory: true,
+            after: "mieszkanie_gracza",
+            after_delay: 30.0,
+            when: [Flag("ksiega_zmiana"), Not(Any([Unknown("R07"), DataFalse("R07")]))],
+            blocks: ["administrator_zaprzeczony"],
+            intensity: Strong,
+            unseen: GroundCorridor,
+            effects: [Flag("drzwi_47_parter")],
+        ),
+        // Pukanie do drzwi 47 — ktoś puka z drugiej strony.
+        (
+            id: "odpowiedz_47",
+            level: 3,
+            mandatory: true,
+            when: [Flag("zapukano_lok47")],
+            intensity: Strong,
+            effects: [Knocks(3), Flag("ktos_w_47")],
+        ),
+        // Przejście na poziom 4: chwilę po drzwiach 47.
+        (
+            id: "napiecie_4",
+            level: 3,
+            mandatory: true,
+            after: "napiecie_3",
+            after_delay: 120.0,
+            // Rozdział 1 kończy się na drzwiach 47 (`chapter`); poziom 4 — od rozdziału 2.
+            when: [Flag("rozdzial_2")],
+            intensity: Silent,
+            effects: [Tension(4)],
+        ),
+        // Gracz zaprzeczył wpisowi administratora w księdze: drzwi 47 się nie pojawiają, zmiana mija —
+        // rano wyjście na ulicę i do samochodu (rozdział).
+        (
+            id: "administrator_zaprzeczony",
+            level: 3,
+            mandatory: true,
+            after: "mieszkanie_gracza",
+            after_delay: 5.0,
+            when: [Flag("ksiega_zmiana"), Any([Unknown("R07"), DataFalse("R07")])],
+            blocks: ["drzwi_47_parter"],
+            intensity: Silent,
+            effects: [Flag("koniec_zmiany_zwykly")],
+        ),
+        // Zwykłe zakończenie: gracz wykreślił lokal 47 i nigdy go nie przyjął — zmiana mija, nic się
+        // nie wydarzyło (rano wyjście na ulicę i do samochodu: rozdział).
+        (
+            id: "koniec_zmiany",
+            level: 3,
+            mandatory: true,
+            after: "napiecie_3",
+            after_delay: 45.0,
+            when: [Flag("lokal47_wykreslony"), Not(Any([Flag("lokal47_potwierdzony"), Flag("obiecal_pomoc_47"), Flag("uwierzyl_47")]))],
+            blocks: ["mieszkanie_gracza"],
+            intensity: Silent,
+            effects: [Flag("koniec_zmiany_zwykly")],
+        ),
+        // ---------------------------------------------------------- poziom 4: przestrzeń i zagrożenie
+        (
+            id: "ciemnosc",
+            level: 3,
+            mandatory: true,
+            // Odpowiedź zza drzwi 47 — ciemność i koniec rozdziału 1 (`chapter`).
+            when: [Flag("ktos_w_47")],
+            // Kulminacja: bez okresu ciszy po odpowiedzi zza drzwi (zdarzenie silne by czekało 45 s).
+            after: "odpowiedz_47",
+            after_delay: 3.0,
+            intensity: Silent,
+            effects: [LightsOut(8.0), Knocks(3)],
+        ),
+        // Drzwi na podwórko prowadzą na IV piętro, pod ścianę lokalu 47.
+        (
+            id: "podworko_prowadzi_na_iv",
+            level: 4,
+            mandatory: true,
+            after: "ciemnosc",
+            after_delay: 20.0,
+            intensity: Silent,
+            effects: [Flag("portal_podworko")],
+        ),
+        // Wyjście z biura prowadzi z powrotem do biura (raz).
+        (
+            id: "biuro_petla",
+            level: 4,
+            chance: 0.6,
+            after: "podworko_prowadzi_na_iv",
+            after_delay: 30.0,
+            intensity: Silent,
+            effects: [Flag("portal_biuro")],
+        ),
+    ],
+)

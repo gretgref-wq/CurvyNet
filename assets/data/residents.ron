@@ -1,0 +1,169 @@
+// Rejestr mieszkańców budynku przy ul. Cichej 9 (etap 4).
+//
+// Dane czytane przy kompilacji (`include_str!`) — po zmianie pliku trzeba przebudować grę.
+// Test `register::tests::book_parses` sprawdza poprawność pliku.
+//
+// Statusy lokali: Occupied (zamieszkały), Vacant (pusty), Sealed (zaplombowany),
+// ToVerify (do weryfikacji), Nonexistent (nie istnieje).
+// Statusy zamieszkania: Registered (zameldowany), Deregistered (wymeldowany),
+// Deceased (zmarły), Unknown (nieustalony).
+//
+// Lokal 47 — celowo sprzeczne dane: budynek ma 46 lokali, karta lokalu mówi „zaplombowany od
+// 1987”, karta mieszkanki — zameldowana od 1979 i zgłasza się tej nocy; Józef Pawlak według
+// swojej karty nie miał rodziny, a według karty Haliny Wrzos był jej bratem.
+(
+    building: (
+        address: "ul. Cicha 9",
+        apartments_total: 46,
+        floors: "parter i cztery piętra",
+        note: "Budynek przeznaczony do rozbiórki. Lokatorzy przenoszeni do lokali zastępczych.",
+    ),
+    apartments: [
+        (number: 12, floor: 1, status: Occupied, note: ""),
+        (number: 22, floor: 2, status: Occupied, note: ""),
+        (number: 27, floor: 2, status: Occupied, note: "Najem. Umowa wypowiedziana."),
+        (number: 31, floor: 3, status: Sealed, note: "Opróżniony 30.09, plomba nr 0931."),
+        (number: 38, floor: 3, status: Vacant, note: "Pusty od 1996. Rzeczy lokatora w piwnicy."),
+        (number: 47, floor: 4, status: Sealed, note: "Zaplombowany 1987. Brak w spisie lokali budynku (1–46)."),
+    ],
+    residents: [
+        (
+            id: "R01",
+            first_name: "Stanisław",
+            last_name: "Gajda",
+            apartment: 12,
+            status: Registered,
+            registered_since: "04.09.1971",
+            photo: Some("F-0112"),
+            occupation: "emerytowany maszynista PKP",
+            notes: "Najstarszy lokator. Odmawia przeprowadzki do lokalu zastępczego.",
+            relations: [
+                (with: "R02", kind: "sąsiadka z góry"),
+            ],
+            reports: [
+                (
+                    id: "Z-101",
+                    date: "14.11, 23:10",
+                    from: "lok. 12, osobiście",
+                    text: "Ktoś chodzi nocami po strychu. Strych jest zamknięty od lat.",
+                ),
+            ],
+        ),
+        (
+            id: "R02",
+            first_name: "Zofia",
+            last_name: "Lis",
+            apartment: 22,
+            status: Registered,
+            registered_since: "15.02.1983",
+            photo: Some("F-0222"),
+            occupation: "nauczycielka w stanie spoczynku",
+            notes: "Zgłasza się najczęściej ze wszystkich lokatorów. Prosiła o odpis listy lokatorów „na pamiątkę”.",
+            relations: [
+                (with: "R01", kind: "sąsiad z dołu"),
+                (with: "R05", kind: "znajomy"),
+                (with: "R06", kind: "koleżanka ze szkoły"),
+            ],
+            reports: [
+                (
+                    id: "Z-201",
+                    date: "16.11, 03:05",
+                    from: "lok. 22, telefonicznie",
+                    text: "O trzeciej ktoś puka w ścianę od strony szczytu. Zawsze trzy razy.",
+                ),
+                (
+                    id: "Z-202",
+                    date: "dziś, 00:50",
+                    from: "lok. 22, telefonicznie",
+                    text: "Pan Józef z trzydziestej ósmej prosił, żebym przekazała, że u niego pali się światło.",
+                ),
+            ],
+        ),
+        (
+            id: "R03",
+            first_name: "Marek",
+            last_name: "Cichoń",
+            apartment: 27,
+            status: Registered,
+            registered_since: "01.06.1994",
+            photo: Some("F-0327"),
+            occupation: "piekarz, nocne zmiany",
+            notes: "Najemca. Wypowiedzenie umowy doręczone osobiście.",
+            relations: [],
+            reports: [
+                (
+                    id: "Z-301",
+                    date: "12.11, 05:40",
+                    from: "lok. 27, osobiście",
+                    text: "Winda stanęła między trzecim a czwartym piętrem. Przez szparę widziałem korytarz z numerami 45, 46, 47.",
+                ),
+            ],
+        ),
+        (
+            id: "R04",
+            first_name: "Irena",
+            last_name: "Sowa",
+            apartment: 31,
+            status: Deregistered,
+            registered_since: "02.11.1977",
+            photo: Some("F-0431"),
+            occupation: "krawcowa",
+            notes: "Wymeldowana 30.09 — przeprowadzka do córki. Klucze zdane, lokal zaplombowany.",
+            relations: [
+                (with: "R05", kind: "sąsiad"),
+            ],
+            reports: [
+                (
+                    id: "Z-401",
+                    date: "dziś, 01:15",
+                    from: "lok. 31, domofon",
+                    text: "Proszę mi otworzyć. Zostawiłam klucze w środku.",
+                ),
+            ],
+        ),
+        (
+            id: "R05",
+            first_name: "Józef",
+            last_name: "Pawlak",
+            apartment: 38,
+            status: Deceased,
+            registered_since: "20.05.1968",
+            photo: Some("F-0538"),
+            occupation: "zegarmistrz",
+            notes: "Zmarł 02.03.1996. Samotny, bez rodziny.",
+            relations: [
+                (with: "R02", kind: "znajoma"),
+            ],
+            reports: [],
+        ),
+        (
+            id: "R06",
+            first_name: "Halina",
+            last_name: "Wrzos",
+            apartment: 47,
+            status: Registered,
+            registered_since: "12.03.1979",
+            photo: None,
+            occupation: "—",
+            notes: "Karta wpisana inną ręką niż pozostałe. Zdjęcie usunięte z karty.",
+            relations: [
+                (with: "R05", kind: "brat"),
+                (with: "R02", kind: "koleżanka ze szkoły"),
+            ],
+            reports: [
+                (
+                    id: "Z-601",
+                    date: "dziś, 01:40",
+                    from: "lok. 47, domofon",
+                    text: "Jest bardzo zimno. Proszę kogoś przysłać.",
+                ),
+                (
+                    id: "Z-602",
+                    date: "dziś, 02:20",
+                    from: "lok. 47, domofon",
+                    text: "Nadal czekam.",
+                ),
+            ],
+        ),
+    ],
+)

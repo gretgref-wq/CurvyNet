@@ -1,0 +1,10 @@
+[package]
+name = "CurvyNet"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = {version = "0.20.1", features = ["mp3"]}
+bevy_gltf = "0.20.1"
+cgmath = "0.18.0"
+rapier3d = { path = "./rapier/crates/rapier3d" }

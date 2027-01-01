@@ -1,0 +1,236 @@
+#![enable(implicit_some)]
+// Rozmowy telefoniczne i przez interkom (etap 5).
+//
+// Dane czytane przy kompilacji (`include_str!`) — po zmianie trzeba przebudować grę. Testy
+// `dialogue::tests` sprawdzają spójność (istniejące węzły, rozmówcy, długość kwestii).
+//
+// Rozmowa:
+//   id        — identyfikator (też w flagach: „<id>_koniec”, „<id>_urwana”, „<id>_rozlaczona”,
+//               „<id>_nieodebrana”),
+//   speaker   — rozmówca z listy `speakers`,
+//   channel   — Phone (telefon) albo Intercom (interkom),
+//   schedule  — kiedy dzwoni: najwcześniej `delay` sekund po starcie zmiany albo po zakończeniu rozmowy
+//               `after` — i dopiero, gdy gracz wykonał bieżące zadanie (+ chwila, `narrative::calls`),
+//   start     — pierwszy węzeł.
+// Węzeł: kwestia rozmówcy (`text`, albo pierwszy pasujący wariant z `variants`), odpowiedzi gracza
+// (`choices`: tekst, następny węzeł — brak oznacza koniec rozmowy, warunki `when`, flagi `flags`),
+// albo `next` (ciąg dalszy bez wyboru). `ending: Cut` — rozmowa urywa się po tej kwestii.
+// Warunki: Flag("x"), NotFlag("x"), Confirmed("R06"), Unknown("R06"), DataFalse("R06"),
+// Apartment(47, Nonexistent).
+//
+// Nagrania: `assets/audio/voice/<rozmowa>/<węzeł>.ogg` zastępują głos syntetyczny (plan nagrań —
+// PLAN_PRODUKCJI.md, etap 5.3).
+(
+    speakers: [
+        (id: "zofia", name: "Zofia Lis", resident: "R02", pitch: 205.0, rate: 1.0),
+        (id: "halina", name: "Halina Wrzos", resident: "R06", pitch: 180.0, rate: 0.8),
+        (id: "marek", name: "Marek Cichoń", resident: "R03", pitch: 118.0, rate: 1.2),
+        // Głos administratora (rozmowa alarmowa z windy na „piątym piętrze”: `anomalies::lift5`).
+        (id: "echo", name: "Administrator", pitch: 132.0, rate: 1.0),
+    ],
+    conversations: [
+        // Pierwsza rozmowa z lokatorem; dziwne dźwięki. Zmienia się, jeśli gracz uznał jej
+        // zgłoszenie o pukaniu za fałszywe.
+        (
+            id: "zofia_pukanie",
+            speaker: "zofia",
+            channel: Phone,
+            schedule: (delay: 40.0),
+            start: "start",
+            nodes: [
+                (
+                    id: "start",
+                    text: "Dobry wieczór, tu Zofia Lis spod dwudziestki dwójki. Przepraszam, że tak późno. Pan jest nowy na nocnej zmianie?",
+                    variants: [
+                        (
+                            when: [Flag("pukanie_zaprzeczone")],
+                            text: "Tu Lis, spod dwudziestki dwójki. Napisał pan, że moje zgłoszenie jest fałszywe. Słyszał pan przed chwilą? Pukali i do pana.",
+                        ),
+                    ],
+                    choices: [
+                        (text: "Tak, dzisiaj zaczynam. W czym mogę pomóc?", next: "pukanie"),
+                        (text: "Słucham, co się stało?", next: "pukanie"),
+                    ],
+                ),
+                (
+                    id: "pukanie",
+                    text: "Znowu pukają. W ścianę od strony szczytu, zawsze trzy razy. A za tą ścianą nic nie ma, tylko podwórze.",
+                    choices: [
+                        (text: "Może to rury albo ogrzewanie.", next: "rury"),
+                        (text: "Zapiszę zgłoszenie. Sprawdzę rano.", next: "zapis", flags: ["zofia_zgloszenie_przyjete"]),
+                        (text: "Kto mógłby pukać o tej porze?", next: "kto"),
+                    ],
+                ),
+                (
+                    id: "rury",
+                    text: "Rury nie pukają po trzy razy, proszę pana. Mieszkam tu czterdzieści lat.",
+                    next: "koniec",
+                ),
+                (
+                    id: "zapis",
+                    text: "Dziękuję. Poprzedni administrator też wszystko zapisywał. Potem przestał przychodzić.",
+                    next: "koniec",
+                ),
+                (
+                    id: "kto",
+                    text: "Pani Halina z czterdziestej siódmej zawsze tak pukała, jak czegoś potrzebowała. Ale to było dawno.",
+                    choices: [
+                        (text: "Z czterdziestej siódmej? Budynek ma czterdzieści sześć lokali.", next: "brak47", flags: ["wie_o_47"]),
+                        (text: "Rozumiem. Dziękuję za telefon.", next: "koniec"),
+                    ],
+                ),
+                (
+                    id: "brak47",
+                    text: "No właśnie, proszę pana. No właśnie. Dobranoc.",
+                ),
+                (
+                    id: "koniec",
+                    text: "Dobranoc. I niech pan nie otwiera, jak zapukają do biura.",
+                ),
+            ],
+        ),
+        // Rozmowa o nieistniejącym mieszkaniu; rozmówczyni zna imię administratora; zmienia się
+        // po decyzjach w rejestrze.
+        (
+            id: "halina_zimno",
+            speaker: "halina",
+            channel: Intercom,
+            schedule: (after: "zofia_pukanie", delay: 50.0),
+            start: "start",
+            nodes: [
+                (
+                    id: "start",
+                    text: "Panie Tomaszu? To ja, Wrzos, z czterdziestej siódmej. Jest bardzo zimno.",
+                    variants: [
+                        (when: [Flag("lokal47_wykreslony")], text: "Panie Tomaszu... Wykreślił mnie pan z księgi. Dlaczego?"),
+                        (when: [Flag("lokal47_potwierdzony")], text: "Panie Tomaszu, dziękuję, że pan mnie zapisał. Ale tu jest tak zimno."),
+                    ],
+                    choices: [
+                        (text: "Skąd pani zna moje imię?", next: "imie", flags: ["halina_zna_imie"]),
+                        (text: "Lokal czterdzieści siedem nie istnieje.", next: "nieistnieje"),
+                        (text: "Zaraz kogoś przyślę.", next: "przysle", flags: ["obiecal_pomoc_47"]),
+                    ],
+                ),
+                (
+                    id: "imie",
+                    text: "Przecież jest pan w księdze. Wszyscy jesteśmy w księdze.",
+                    next: "zimno",
+                ),
+                (
+                    id: "nieistnieje",
+                    text: "Mieszkam tu od siedemdziesiątego dziewiątego. Proszę sprawdzić jeszcze raz.",
+                    choices: [
+                        (text: "Sprawdzę w rejestrze.", next: "zimno"),
+                        (text: "Kto mówi naprawdę?", next: "cisza"),
+                    ],
+                ),
+                (
+                    id: "przysle",
+                    text: "Tu nikt nie przychodzi. Tylko winda czasem staje.",
+                    next: "zimno",
+                ),
+                (
+                    id: "zimno",
+                    text: "Proszę przyjść na czwarte piętro. Na końcu korytarza, za czterdziestą szóstą.",
+                    // Wiara w lokal 47: na IV piętrze pojawiają się jego drzwi (`anomalies`).
+                    choices: [
+                        (text: "Dobrze. Przyjdę do pani.", next: "przyjde", flags: ["uwierzyl_47"]),
+                        (text: "Tam jest tylko ściana. Proszę już nie dzwonić.", next: "sciana", flags: ["nie_uwierzyl_47"]),
+                    ],
+                ),
+                (
+                    id: "przyjde",
+                    text: "Będę czekać przy drzwiach. Niech się pan nie spieszy. Korytarz jest długi.",
+                ),
+                (
+                    id: "sciana",
+                    text: "Ściana... Dla pana może tak.",
+                ),
+                (
+                    id: "cisza",
+                    text: "...",
+                    next: "zimno",
+                ),
+            ],
+        ),
+        // Zmiana zachowania mieszkańców (etap 7): lokatorka zaprzecza, że dzwoniła. Tylko na żądanie
+        // zdarzenia „zofia_nie_dzwonila”.
+        (
+            id: "zofia_nie_dzwonila",
+            speaker: "zofia",
+            channel: Phone,
+            schedule: (manual: true),
+            start: "start",
+            nodes: [
+                (
+                    id: "start",
+                    text: "Panie administratorze? Lis, z dwudziestki dwójki. Ktoś mi mówi, że dzwoniłam do pana w nocy. Ja śpię od dziesiątej.",
+                    choices: [
+                        (text: "Rozmawialiśmy niedawno. O pukaniu.", next: "pukanie"),
+                        (text: "Może się pani przesłyszała.", next: "koniec"),
+                    ],
+                ),
+                (
+                    id: "pukanie",
+                    text: "Jakim pukaniu? U mnie cicho. Tylko ta pani z góry chodzi i chodzi.",
+                    choices: [
+                        (text: "Nad panią jest lokal trzydziesty drugi. Pusty.", next: "pusty", flags: ["zofia_zaprzecza"]),
+                        (text: "Dobrze. Dobranoc.", next: "koniec"),
+                    ],
+                ),
+                (
+                    id: "pusty",
+                    text: "Pusty... To kto tam chodzi w kółko, od ściany do ściany?",
+                    // Wiara w kroki nad głową: drzwi pustego lokalu 32 otwierają się po zapukaniu.
+                    choices: [
+                        (text: "Pójdę na górę i zapukam.", next: "pojde", flags: ["uwierzyl_32"]),
+                        (text: "Nikt. Proszę iść spać.", next: "spac", flags: ["nie_uwierzyl_32"]),
+                    ],
+                ),
+                (
+                    id: "pojde",
+                    text: "Niech pan idzie. Tylko niech pan nie wchodzi do środka.",
+                ),
+                (
+                    id: "spac",
+                    text: "Łatwo panu mówić. Pan nie słyszy kroków nad głową.",
+                ),
+                (
+                    id: "koniec",
+                    text: "Proszę mnie wykreślić z tych zgłoszeń. Ja nic nie zgłaszałam.",
+                ),
+            ],
+        ),
+        // Rozmowa, która urywa się bez wyjaśnienia.
+        (
+            id: "cichon_winda",
+            speaker: "marek",
+            channel: Phone,
+            schedule: (after: "halina_zimno", delay: 60.0),
+            start: "start",
+            nodes: [
+                (
+                    id: "start",
+                    text: "Panie administratorze, Cichoń z dwudziestki siódemki. Dzwonię z telefonu alarmowego w windzie. Stanęła między piętrami.",
+                    choices: [
+                        (text: "Proszę zachować spokój. Na którym piętrze?", next: "pietro"),
+                        (text: "Wezwę pogotowie dźwigowe.", next: "pietro", flags: ["wezwal_pogotowie"]),
+                    ],
+                ),
+                (
+                    id: "pietro",
+                    text: "Wyświetlacz pokazuje piątkę. W tym bloku nie ma piątego piętra.",
+                    choices: [
+                        (text: "Co pan widzi przez szparę w drzwiach?", next: "szpara"),
+                        (text: "Proszę się nie ruszać. Zaraz przyjdę.", next: "szpara", flags: ["obiecal_przyjsc_winda"]),
+                    ],
+                ),
+                (
+                    id: "szpara",
+                    text: "Korytarz. Drzwi z numerami. Czterdzieści pięć, czterdzieści sześć, czterdzieści siedem. Ktoś stoi przy czterdziestej siódmej i—",
+                    ending: Cut,
+                ),
+            ],
+        ),
+    ],
+)

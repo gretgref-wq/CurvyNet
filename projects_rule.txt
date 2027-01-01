@@ -1,0 +1,6 @@
+1. No AI allowed to use
+2. Rust, Bevy and other documentation allowed
+3. Tutorials allowed
+4. Models and Animations made by self, use blender, no AI generated
+5. Textures made by self, use some program like gimp or something else, no AI generated
+6. Sounds made by self, use Audacity or other program, no AI generated
